@@ -79,6 +79,14 @@ public final class DeviceConfig {
     public static final String NAMESPACE_ACTIVITY_MANAGER_COMPONENT_ALIAS = "activity_manager_ca";
 
     /**
+     * Namespace for features related to auto pin confirmation.
+     *
+     * @hide
+     */
+    @SystemApi
+    public static final String NAMESPACE_AUTO_PIN_CONFIRMATION = "auto_pin_confirmation";
+
+    /**
      * Namespace for all activity manager related features that are used at the native level.
      * These features are applied at reboot.
      *
@@ -174,6 +182,14 @@ public final class DeviceConfig {
      */
     @SystemApi
     public static final String NAMESPACE_BLUETOOTH = "bluetooth";
+
+    /**
+     * Namespace for all camera-related features that are used at the native level.
+     *
+     * @hide
+     */
+    @SystemApi
+    public static final String NAMESPACE_CAMERA_NATIVE = "camera_native";
 
     /**
      * Namespace for cellular security related features.
@@ -836,6 +852,14 @@ public final class DeviceConfig {
     public static final String NAMESPACE_VENDOR_SYSTEM_NATIVE_BOOT = "vendor_system_native_boot";
 
     /**
+     * Namespace for memory safety related features (e.g. MTE) that need a reboot to be applied
+     *
+     * @hide
+     */
+    @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+    public static final String NAMESPACE_MEMORY_SAFETY_NATIVE_BOOT = "memory_safety_native_boot";
+
+    /**
      * Namespace for memory safety related features (e.g. MTE)
      *
      * @hide
@@ -850,14 +874,6 @@ public final class DeviceConfig {
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_WEAR = "wear";
-
-    /**
-     * Namespace for features relating to MBA transparency metadata.
-     *
-     * @hide
-     */
-    @SystemApi
-    public static final String NAMESPACE_TRANSPARENCY_METADATA = "transparency_metadata";
 
     /**
      * Namespace for the input method manager platform features.
@@ -882,6 +898,14 @@ public final class DeviceConfig {
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_ARC_APP_COMPAT = "arc_app_compat";
+
+    /**
+     * Namespace for remote authentication features.
+     *
+     * @hide
+     */
+    @SystemApi
+    public static final String NAMESPACE_REMOTE_AUTH = "remote_auth";
 
     private static final Object sLock = new Object();
     @GuardedBy("sLock")
