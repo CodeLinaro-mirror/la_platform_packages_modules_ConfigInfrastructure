@@ -79,6 +79,14 @@ public final class DeviceConfig {
     public static final String NAMESPACE_ACTIVITY_MANAGER_COMPONENT_ALIAS = "activity_manager_ca";
 
     /**
+     * Namespace for features related to auto pin confirmation.
+     *
+     * @hide
+     */
+    @SystemApi
+    public static final String NAMESPACE_AUTO_PIN_CONFIRMATION = "auto_pin_confirmation";
+
+    /**
      * Namespace for all activity manager related features that are used at the native level.
      * These features are applied at reboot.
      *
@@ -874,6 +882,14 @@ public final class DeviceConfig {
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_ARC_APP_COMPAT = "arc_app_compat";
+
+    /**
+     * Namespace for remote authentication features.
+     *
+     * @hide
+     */
+    @SystemApi
+    public static final String NAMESPACE_REMOTE_AUTH = "remote_auth";
 
     private static final Object sLock = new Object();
     @GuardedBy("sLock")
