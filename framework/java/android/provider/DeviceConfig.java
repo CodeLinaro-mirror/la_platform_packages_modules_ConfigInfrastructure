@@ -168,6 +168,14 @@ public final class DeviceConfig {
     public static final String NAMESPACE_BATTERY_SAVER = "battery_saver";
 
     /**
+     * Namespace for holding battery stats configuration.
+     *
+     * @hide
+     */
+    @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+    public static final String NAMESPACE_BATTERY_STATS = "battery_stats";
+
+    /**
      * Namespace for blobstore feature that allows apps to share data blobs.
      *
      * @hide
@@ -222,6 +230,14 @@ public final class DeviceConfig {
      */
     @SystemApi
     public static final String NAMESPACE_CAPTIVEPORTALLOGIN = "captive_portal_login";
+
+    /**
+     * Namespace for all HealthFitness related features.
+     *
+     * @hide
+     */
+    @SystemApi
+    public static final String NAMESPACE_HEALTH_FITNESS = "health_fitness";
 
     /**
      * Namespace for Tethering module.
