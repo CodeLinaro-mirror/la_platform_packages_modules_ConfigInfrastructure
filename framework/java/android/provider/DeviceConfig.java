@@ -16,7 +16,9 @@
 
 package android.provider;
 
+import static android.Manifest.permission.ALLOWLISTED_WRITE_DEVICE_CONFIG;
 import static android.Manifest.permission.READ_DEVICE_CONFIG;
+import static android.Manifest.permission.READ_WRITE_SYNC_DISABLED_MODE_CONFIG;
 import static android.Manifest.permission.WRITE_DEVICE_CONFIG;
 
 import android.Manifest;
@@ -77,6 +79,14 @@ public final class DeviceConfig {
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_ACTIVITY_MANAGER_COMPONENT_ALIAS = "activity_manager_ca";
+
+    /**
+     * Namespace for features related to auto pin confirmation.
+     *
+     * @hide
+     */
+    @SystemApi
+    public static final String NAMESPACE_AUTO_PIN_CONFIRMATION = "auto_pin_confirmation";
 
     /**
      * Namespace for all activity manager related features that are used at the native level.
@@ -174,6 +184,14 @@ public final class DeviceConfig {
      */
     @SystemApi
     public static final String NAMESPACE_BLUETOOTH = "bluetooth";
+
+    /**
+     * Namespace for all camera-related features that are used at the native level.
+     *
+     * @hide
+     */
+    @SystemApi
+    public static final String NAMESPACE_CAMERA_NATIVE = "camera_native";
 
     /**
      * Namespace for cellular security related features.
@@ -836,6 +854,14 @@ public final class DeviceConfig {
     public static final String NAMESPACE_VENDOR_SYSTEM_NATIVE_BOOT = "vendor_system_native_boot";
 
     /**
+     * Namespace for memory safety related features (e.g. MTE) that need a reboot to be applied
+     *
+     * @hide
+     */
+    @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+    public static final String NAMESPACE_MEMORY_SAFETY_NATIVE_BOOT = "memory_safety_native_boot";
+
+    /**
      * Namespace for memory safety related features (e.g. MTE)
      *
      * @hide
@@ -874,6 +900,14 @@ public final class DeviceConfig {
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_ARC_APP_COMPAT = "arc_app_compat";
+
+    /**
+     * Namespace for remote authentication features.
+     *
+     * @hide
+     */
+    @SystemApi
+    public static final String NAMESPACE_REMOTE_AUTH = "remote_auth";
 
     private static final Object sLock = new Object();
     @GuardedBy("sLock")
@@ -1097,7 +1131,7 @@ public final class DeviceConfig {
      * @see #resetToDefaults(int, String).
      */
     @SystemApi
-    @RequiresPermission(WRITE_DEVICE_CONFIG)
+    @RequiresPermission(anyOf = {WRITE_DEVICE_CONFIG, ALLOWLISTED_WRITE_DEVICE_CONFIG})
     public static boolean setProperty(@NonNull String namespace, @NonNull String name,
             @Nullable String value, boolean makeDefault) {
         return Settings.Config.putString(namespace, name, value, makeDefault);
@@ -1119,7 +1153,7 @@ public final class DeviceConfig {
      * @hide
      */
     @SystemApi
-    @RequiresPermission(WRITE_DEVICE_CONFIG)
+    @RequiresPermission(anyOf = {WRITE_DEVICE_CONFIG, ALLOWLISTED_WRITE_DEVICE_CONFIG})
     public static boolean setProperties(@NonNull Properties properties) throws BadConfigException {
         return Settings.Config.setStrings(properties.getNamespace(),
                 properties.mMap);
@@ -1135,7 +1169,7 @@ public final class DeviceConfig {
      * @hide
      */
     @SystemApi
-    @RequiresPermission(WRITE_DEVICE_CONFIG)
+    @RequiresPermission(anyOf = {WRITE_DEVICE_CONFIG, ALLOWLISTED_WRITE_DEVICE_CONFIG})
     public static boolean deleteProperty(@NonNull String namespace, @NonNull String name) {
         return Settings.Config.deleteString(namespace, name);
     }
@@ -1166,7 +1200,7 @@ public final class DeviceConfig {
      * @see #setProperty(String, String, String, boolean)
      */
     @SystemApi
-    @RequiresPermission(WRITE_DEVICE_CONFIG)
+    @RequiresPermission(anyOf = {WRITE_DEVICE_CONFIG, ALLOWLISTED_WRITE_DEVICE_CONFIG})
     public static void resetToDefaults(int resetMode, @Nullable String namespace) {
         Settings.Config.resetToDefaults(resetMode, namespace);
     }
@@ -1184,7 +1218,7 @@ public final class DeviceConfig {
      * @hide
      */
     @SystemApi
-    @RequiresPermission(WRITE_DEVICE_CONFIG)
+    @RequiresPermission(anyOf = {WRITE_DEVICE_CONFIG, READ_WRITE_SYNC_DISABLED_MODE_CONFIG})
     public static void setSyncDisabledMode(int syncDisabledMode) {
         Settings.Config.setSyncDisabledMode(syncDisabledMode);
     }
@@ -1196,7 +1230,7 @@ public final class DeviceConfig {
      * @hide
      */
     @SystemApi
-    @RequiresPermission(WRITE_DEVICE_CONFIG)
+    @RequiresPermission(anyOf = {WRITE_DEVICE_CONFIG, READ_WRITE_SYNC_DISABLED_MODE_CONFIG})
     public static int getSyncDisabledMode() {
         return Settings.Config.getSyncDisabledMode();
     }
@@ -1377,6 +1411,15 @@ public final class DeviceConfig {
     @SystemApi
     public static @NonNull List<String> getPublicNamespaces() {
         return PUBLIC_NAMESPACES;
+    }
+
+    /**
+     * Returns list of flags that can be written with adb as non-root.
+     * @hide
+     */
+    @SystemApi
+    public static @NonNull List<String> getAdbWritableFlags() {
+        return WritableFlags.ALLOWLIST;
     }
 
     /**
