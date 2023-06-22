@@ -1,7 +1,6 @@
 package com.android.server.deviceconfig;
 
 import java.io.FileDescriptor;
-import java.io.IOException;
 
 import android.annotation.NonNull;
 import android.annotation.SystemApi;
@@ -12,16 +11,12 @@ import android.provider.DeviceConfigManager;
 import android.provider.UpdatableDeviceConfigServiceReadiness;
 
 import android.provider.aidl.IDeviceConfigManager;
-import android.util.Slog;
-
-import com.android.modules.utils.build.SdkLevel;
 
 import com.android.server.SystemService;
 
 /** @hide */
 @SystemApi(client = SystemApi.Client.SYSTEM_SERVER)
 public class DeviceConfigInit {
-    private static final String TAG = "DEVICE_CONFIG_INIT";
 
     private DeviceConfigInit() {
         // do not instantiate
@@ -42,7 +37,6 @@ public class DeviceConfigInit {
                 mService = new DeviceConfigServiceImpl(getContext());
                 publishBinderService(DeviceConfig.SERVICE_NAME, mService);
             }
-            applyBootstrapValues();
         }
 
         /**
@@ -66,20 +60,5 @@ public class DeviceConfigInit {
                 DeviceConfigApplyStagedFlags.applyStagedFlags();
             }
         }
-
-        private void applyBootstrapValues() {
-            if (SdkLevel.isAtLeastV()) {
-                try {
-                    new DeviceConfigBootstrapValues().applyValuesIfNeeded();
-                } catch (RuntimeException e) {
-                    Slog.e(TAG, "Failed to load boot overrides", e);
-                    throw e;
-                } catch (IOException e) {
-                    Slog.e(TAG, "Failed to load boot overrides", e);
-                    throw new RuntimeException(e);
-                }
-            }
-        }
     }
-
 }

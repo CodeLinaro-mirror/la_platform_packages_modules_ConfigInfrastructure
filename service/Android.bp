@@ -31,7 +31,6 @@ java_sdk_library {
         "com.android.configinfrastructure",
     ],
     static_libs: [
-        "modules-utils-build",
         "modules-utils-shell-command-handler",
     ],
     libs: [
@@ -40,7 +39,4 @@ java_sdk_library {
     min_sdk_version: "UpsideDownCake",
     sdk_version: "system_server_current",
     jarjar_rules: "jarjar-rules.txt",
-    impl_library_visibility: [
-        "//packages/modules/ConfigInfrastructure/service/javatests",
-    ],
 }
