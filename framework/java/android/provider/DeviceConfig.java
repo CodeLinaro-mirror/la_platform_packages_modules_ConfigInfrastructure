@@ -70,6 +70,25 @@ import android.os.IBinder;
 public final class DeviceConfig {
 
     /**
+     * Namespace where flags are staged to be applied on reboot.
+     *
+     * @hide
+     */
+    public static final String NAMESPACE_REBOOT_STAGING = "staged";
+
+    /**
+     * Delimiter for flags in the {@code staged} namespace.
+     *
+     * Flags in this namespace will be applied on reboot. Each flag
+     * in this namespace follows the format {@code namespace*flag},
+     * where {@code namespace} is the namespace the flag will be written
+     * to on reboot, and {@code flag} is the name of the flag.
+     *
+     * @hide
+     */
+    public static final String NAMESPACE_REBOOT_STAGING_DELIMITER = "*";
+
+    /**
      * The name of the service that provides the logic to these APIs
      *
      * @hide
@@ -953,6 +972,19 @@ public final class DeviceConfig {
      */
     @SystemApi
     public static final String NAMESPACE_REMOTE_AUTH = "remote_auth";
+
+
+    /**
+     * Namespace for tethering module native features.
+     * Flags defined in this namespace are only usable on
+     * {@link android.os.Build.VERSION_CODES#UPSIDE_DOWN_CAKE} and newer.
+     * On older Android releases, they will not be propagated to native code.
+     *
+     * @hide
+     */
+    @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+    public static final String NAMESPACE_TETHERING_U_OR_LATER_NATIVE =
+            "tethering_u_or_later_native";
 
     /**
      * Namespace for all near field communication (nfc) related features.
