@@ -1,6 +1,8 @@
 package com.android.server.deviceconfig;
 
 import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentation;
+import static com.android.server.deviceconfig.Flags.FLAG_ENABLE_SIM_PIN_REPLAY;
+
 import static com.android.server.deviceconfig.UnattendedRebootManager.ACTION_RESUME_ON_REBOOT_LSKF_CAPTURED;
 import static com.android.server.deviceconfig.UnattendedRebootManager.ACTION_TRIGGER_REBOOT;
 import static com.google.common.truth.Truth.assertThat;
@@ -10,6 +12,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import android.platform.test.flag.junit.SetFlagsRule;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import android.app.KeyguardManager;
@@ -29,6 +32,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
 
 @SmallTest
@@ -41,18 +45,29 @@ public class UnattendedRebootManagerTest {
   private static final int REBOOT_END_HOUR = 3;
 
   private static final long CURRENT_TIME = 1696452549304L; // 2023-10-04T13:49:09.304
-  private static final long REBOOT_TIME = 1696496400000L; // 2023-10-05T02:00:00
-  private static final long RESCHEDULED_REBOOT_TIME = 1696582800000L; // 2023-10-06T02:00:00
-  private static final long OUTSIDE_WINDOW_REBOOT_TIME = 1696583400000L; // 2023-10-06T03:10:00
+  private static final long REBOOT_TIME = 1696497120000L; // 2023-10-05T02:12:00
+  private static final long RESCHEDULED_REBOOT_TIME = 1696583520000L; // 2023-10-06T02:12:00
+  private static final long OUTSIDE_WINDOW_REBOOT_TIME = 1696587000000L; // 2023-10-06T03:10:00
+  private static final long RESCHEDULED_OUTSIDE_WINDOW_REBOOT_TIME =
+          1696669920000L; // 2023-10-07T02:12:00
+  private static final long ELAPSED_REALTIME_1_DAY = 86400000L;
 
   private Context mContext;
   private KeyguardManager mKeyguardManager;
   private ConnectivityManager mConnectivityManager;
   private FakeInjector mFakeInjector;
   private UnattendedRebootManager mRebootManager;
+  private SimPinReplayManager mSimPinReplayManager;
+
+  @Rule
+  public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
+
 
   @Before
   public void setUp() throws Exception {
+    mSetFlagsRule.enableFlags(FLAG_ENABLE_SIM_PIN_REPLAY);
+
+    mSimPinReplayManager = mock(SimPinReplayManager.class);
     mKeyguardManager = mock(KeyguardManager.class);
     mConnectivityManager = mock(ConnectivityManager.class);
 
@@ -70,7 +85,7 @@ public class UnattendedRebootManagerTest {
         };
 
     mFakeInjector = new FakeInjector();
-    mRebootManager = new UnattendedRebootManager(mContext, mFakeInjector);
+    mRebootManager = new UnattendedRebootManager(mContext, mFakeInjector, mSimPinReplayManager);
 
     // Need to register receiver in tests so that the test doesn't trigger reboot requested by
     // deviceconfig.
@@ -83,6 +98,8 @@ public class UnattendedRebootManagerTest {
         },
         new IntentFilter(ACTION_TRIGGER_REBOOT),
         Context.RECEIVER_EXPORTED);
+
+    mFakeInjector.setElapsedRealtime(ELAPSED_REALTIME_1_DAY);
   }
 
   @Test
@@ -95,6 +112,7 @@ public class UnattendedRebootManagerTest {
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 .build());
+    when(mSimPinReplayManager.prepareSimPinReplay()).thenReturn(true);
 
     mRebootManager.prepareUnattendedReboot();
     mRebootManager.scheduleReboot();
@@ -114,6 +132,7 @@ public class UnattendedRebootManagerTest {
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 .build());
+    when(mSimPinReplayManager.prepareSimPinReplay()).thenReturn(true);
 
     mRebootManager.prepareUnattendedReboot();
     mRebootManager.scheduleReboot();
@@ -133,6 +152,7 @@ public class UnattendedRebootManagerTest {
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 .build());
+    when(mSimPinReplayManager.prepareSimPinReplay()).thenReturn(true);
 
     mRebootManager.scheduleReboot();
 
@@ -142,10 +162,31 @@ public class UnattendedRebootManagerTest {
   }
 
   @Test
+  public void scheduleReboot_simPinPreparationFailed() {
+    Log.i(TAG, "scheduleReboot");
+    when(mKeyguardManager.isDeviceSecure()).thenReturn(true);
+    when(mConnectivityManager.getNetworkCapabilities(any()))
+        .thenReturn(
+            new NetworkCapabilities.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                .build());
+    when(mSimPinReplayManager.prepareSimPinReplay()).thenReturn(false).thenReturn(true);
+
+    mRebootManager.prepareUnattendedReboot();
+    mRebootManager.scheduleReboot();
+
+    assertTrue(mFakeInjector.isRebootAndApplied());
+    assertFalse(mFakeInjector.isRegularRebooted());
+    assertThat(mFakeInjector.getActualRebootTime()).isEqualTo(RESCHEDULED_REBOOT_TIME);
+  }
+
+  @Test
   public void scheduleReboot_noInternet() {
     Log.i(TAG, "scheduleReboot_noInternet");
     when(mKeyguardManager.isDeviceSecure()).thenReturn(true);
     when(mConnectivityManager.getNetworkCapabilities(any())).thenReturn(new NetworkCapabilities());
+    when(mSimPinReplayManager.prepareSimPinReplay()).thenReturn(true);
 
     mRebootManager.prepareUnattendedReboot();
     mRebootManager.scheduleReboot();
@@ -165,6 +206,7 @@ public class UnattendedRebootManagerTest {
             new NetworkCapabilities.Builder()
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .build());
+    when(mSimPinReplayManager.prepareSimPinReplay()).thenReturn(true);
 
     mRebootManager.prepareUnattendedReboot();
     mRebootManager.scheduleReboot();
@@ -173,6 +215,27 @@ public class UnattendedRebootManagerTest {
     assertFalse(mFakeInjector.isRegularRebooted());
     assertThat(mFakeInjector.getActualRebootTime()).isEqualTo(REBOOT_TIME);
     assertTrue(mFakeInjector.isRequestedNetwork());
+  }
+
+  @Test
+  public void scheduleReboot_elapsedRealtimeLessThanFrequency() {
+    Log.i(TAG, "scheduleReboot_elapsedRealtimeLessThanFrequency");
+    when(mKeyguardManager.isDeviceSecure()).thenReturn(true);
+    when(mConnectivityManager.getNetworkCapabilities(any()))
+        .thenReturn(
+            new NetworkCapabilities.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                .build());
+    when(mSimPinReplayManager.prepareSimPinReplay()).thenReturn(true);
+    mFakeInjector.setElapsedRealtime(82800000); // 23 hours
+
+    mRebootManager.prepareUnattendedReboot();
+    mRebootManager.scheduleReboot();
+
+    assertFalse(mFakeInjector.isRebootAndApplied());
+    assertFalse(mFakeInjector.isRegularRebooted());
+    assertThat(mFakeInjector.getActualRebootTime()).isEqualTo(RESCHEDULED_REBOOT_TIME);
   }
 
   @Test
@@ -185,6 +248,7 @@ public class UnattendedRebootManagerTest {
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 .build());
+    when(mSimPinReplayManager.prepareSimPinReplay()).thenReturn(true);
     mFakeInjector.setNow(OUTSIDE_WINDOW_REBOOT_TIME);
 
     mRebootManager.prepareUnattendedReboot();
@@ -192,8 +256,10 @@ public class UnattendedRebootManagerTest {
     // reboot window.
     mRebootManager.tryRebootOrSchedule();
 
-    assertFalse(mFakeInjector.isRebootAndApplied());
+    assertTrue(mFakeInjector.isRebootAndApplied());
     assertFalse(mFakeInjector.isRegularRebooted());
+    assertThat(mFakeInjector.getActualRebootTime())
+        .isEqualTo(RESCHEDULED_OUTSIDE_WINDOW_REBOOT_TIME);
   }
 
   static class FakeInjector implements UnattendedRebootManagerInjector {
@@ -206,6 +272,8 @@ public class UnattendedRebootManagerTest {
     private boolean scheduledReboot;
 
     private long nowMillis;
+
+    private long elapsedRealtimeMillis;
 
     FakeInjector() {
       nowMillis = CURRENT_TIME;
@@ -289,6 +357,15 @@ public class UnattendedRebootManagerTest {
     @Override
     public ZoneId zoneId() {
       return ZoneId.of("America/Los_Angeles");
+    }
+
+    @Override
+    public long elapsedRealtime() {
+      return elapsedRealtimeMillis;
+    }
+
+    public void setElapsedRealtime(long elapsedRealtimeMillis) {
+      this.elapsedRealtimeMillis = elapsedRealtimeMillis;
     }
 
     @Override

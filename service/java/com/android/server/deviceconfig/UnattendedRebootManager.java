@@ -1,5 +1,7 @@
 package com.android.server.deviceconfig;
 
+import static com.android.server.deviceconfig.Flags.enableSimPinReplay;
+
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.AlarmManager;
@@ -16,12 +18,15 @@ import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.os.PowerManager;
 import android.os.RecoverySystem;
+import android.os.SystemClock;
 import android.util.Log;
 import com.android.internal.annotations.VisibleForTesting;
+
 import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Reboot scheduler for applying aconfig flags.
@@ -33,7 +38,7 @@ import java.time.ZoneId;
  * @hide
  */
 final class UnattendedRebootManager {
-  private static final int DEFAULT_REBOOT_WINDOW_START_TIME_HOUR = 1;
+  private static final int DEFAULT_REBOOT_WINDOW_START_TIME_HOUR = 3;
   private static final int DEFAULT_REBOOT_WINDOW_END_TIME_HOUR = 5;
 
   private static final int DEFAULT_REBOOT_FREQUENCY_DAYS = 2;
@@ -55,6 +60,8 @@ final class UnattendedRebootManager {
 
   private final UnattendedRebootManagerInjector mInjector;
 
+  private final SimPinReplayManager mSimPinReplayManager;
+
   private static class InjectorImpl implements UnattendedRebootManagerInjector {
     InjectorImpl() {
       /*no op*/
@@ -66,6 +73,11 @@ final class UnattendedRebootManager {
 
     public ZoneId zoneId() {
       return ZoneId.systemDefault();
+    }
+
+    @Override
+    public long elapsedRealtime() {
+      return SystemClock.elapsedRealtime();
     }
 
     public int getRebootStartTime() {
@@ -126,9 +138,13 @@ final class UnattendedRebootManager {
   }
 
   @VisibleForTesting
-  UnattendedRebootManager(Context context, UnattendedRebootManagerInjector injector) {
+  UnattendedRebootManager(
+      Context context,
+      UnattendedRebootManagerInjector injector,
+      SimPinReplayManager simPinReplayManager) {
     mContext = context;
     mInjector = injector;
+    mSimPinReplayManager = simPinReplayManager;
 
     mContext.registerReceiver(
         new BroadcastReceiver() {
@@ -153,7 +169,7 @@ final class UnattendedRebootManager {
   }
 
   UnattendedRebootManager(Context context) {
-    this(context, new InjectorImpl());
+    this(context, new InjectorImpl(), new SimPinReplayManager(context));
   }
 
   public void prepareUnattendedReboot() {
@@ -184,7 +200,7 @@ final class UnattendedRebootManager {
             .atZone(mInjector.zoneId())
             .toLocalDate()
             .plusDays(mInjector.getRebootFrequency())
-            .atTime(mInjector.getRebootStartTime(), /* minute= */ 0);
+            .atTime(mInjector.getRebootStartTime(), /* minute= */ 12);
     long rebootTimeMillis = timeToReboot.atZone(mInjector.zoneId()).toInstant().toEpochMilli();
     Log.v(TAG, "Scheduling unattended reboot at time " + timeToReboot);
 
@@ -201,6 +217,17 @@ final class UnattendedRebootManager {
   void tryRebootOrSchedule() {
     Log.v(TAG, "Attempting unattended reboot");
 
+    // Has enough time passed since reboot?
+    if (TimeUnit.MILLISECONDS.toDays(mInjector.elapsedRealtime())
+        < mInjector.getRebootFrequency()) {
+      Log.v(
+          TAG,
+          "Device has already been rebooted in that last "
+              + mInjector.getRebootFrequency()
+              + " days.");
+      scheduleReboot();
+      return;
+    }
     // Is RoR is supported?
     if (!isDeviceSecure(mContext)) {
       Log.v(TAG, "Device is not secure. Proceed with regular reboot");
@@ -217,7 +244,7 @@ final class UnattendedRebootManager {
     // Is network connected?
     // TODO(b/305259443): Use after-boot network connectivity projection
     if (!isNetworkConnected(mContext)) {
-      Log.i(TAG, "Network is not connected, schedule reboot for another time.");
+      Log.i(TAG, "Network is not connected, reschedule reboot.");
       mInjector.triggerRebootOnNetworkAvailable(mContext);
       return;
     }
@@ -228,19 +255,25 @@ final class UnattendedRebootManager {
             .toLocalDateTime()
             .getHour();
     if (currentHour < mInjector.getRebootStartTime()
-        && currentHour >= mInjector.getRebootEndTime()) {
-      Log.v(TAG, "Reboot requested outside of reboot window, reschedule.");
+        || currentHour >= mInjector.getRebootEndTime()) {
+      Log.v(TAG, "Reboot requested outside of reboot window, reschedule reboot.");
       prepareUnattendedReboot();
       scheduleReboot();
       return;
     }
+    // Is preparing for SIM PIN replay successful?
+    if (enableSimPinReplay() && !mSimPinReplayManager.prepareSimPinReplay()) {
+      Log.w(TAG, "Sim Pin Replay failed, reschedule reboot");
+      scheduleReboot();
+    }
 
     // Proceed with RoR.
+    Log.v(TAG, "Rebooting device to apply device config flags.");
     try {
       int success = mInjector.rebootAndApply(mContext, REBOOT_REASON, /* slotSwitch= */ false);
       if (success != 0) {
         // If reboot is not successful, reschedule.
-        Log.w(TAG, "Unattended reboot failed, reschedule.");
+        Log.w(TAG, "Unattended reboot failed, reschedule reboot.");
         scheduleReboot();
       }
     } catch (IOException e) {
