@@ -17,13 +17,17 @@
 package android.os.flagging;
 
 import static android.provider.flags.Flags.FLAG_NEW_STORAGE_PUBLIC_API;
+import static android.provider.flags.Flags.readPlatformFromPlatformApi;
 
+import android.aconfig.storage.AconfigStorageException;
 import android.aconfig.storage.FlagTable;
 import android.aconfig.storage.FlagValueList;
 import android.aconfig.storage.PackageTable;
 import android.annotation.FlaggedApi;
 import android.annotation.NonNull;
+import android.os.Build;
 import android.os.StrictMode;
+import android.util.Log;
 
 import java.io.Closeable;
 import java.io.File;
@@ -31,6 +35,8 @@ import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * An {@code aconfig} package containing the enabled state of its flags.
@@ -44,11 +50,14 @@ import java.nio.file.StandardOpenOption;
  */
 @FlaggedApi(FLAG_NEW_STORAGE_PUBLIC_API)
 public class AconfigPackage {
-
+    private static final String TAG = "AconfigPackage";
     private static final String MAP_PATH = "/metadata/aconfig/maps/";
     private static final String BOOT_PATH = "/metadata/aconfig/boot/";
-    private static final String SYSTEM_MAP = "/metadata/aconfig/maps/system.package.map";
     private static final String PMAP_FILE_EXT = ".package.map";
+
+    private static final Map<String, PackageTable> sPackageTableCache = new HashMap<>();
+    private static final boolean READ_PLATFORM_FROM_PLATFORM_API =
+            readPlatformFromPlatformApi() && Build.VERSION.SDK_INT > 35;
 
     private FlagTable mFlagTable;
     private FlagValueList mFlagValueList;
@@ -56,7 +65,50 @@ public class AconfigPackage {
     private int mPackageBooleanStartOffset = -1;
     private int mPackageId = -1;
 
+    private PlatformAconfigPackage mPlatformAconfigPackage = null;
+
     private AconfigPackage() {}
+
+    static {
+        File mapDir = new File(MAP_PATH);
+        String[] mapFiles = mapDir.list();
+        if (mapFiles != null) {
+            if (!READ_PLATFORM_FROM_PLATFORM_API) {
+                for (String file : mapFiles) {
+                    if (!file.endsWith(PMAP_FILE_EXT)) {
+                        continue;
+                    }
+                    try {
+                        PackageTable pTable =
+                                PackageTable.fromBytes(mapStorageFile(MAP_PATH + file));
+                        for (String packageName : pTable.getPackageList()) {
+                            sPackageTableCache.put(packageName, pTable);
+                        }
+                    } catch (Exception e) {
+                        // pass
+                        Log.w(TAG, e.toString());
+                    }
+                }
+            } else {
+                for (String file : mapFiles) {
+                    if (!file.endsWith(PMAP_FILE_EXT)
+                            || PlatformAconfigPackage.PLATFORM_PACKAGE_MAP_FILES.contains(file)) {
+                        continue;
+                    }
+                    try {
+                        PackageTable pTable =
+                                PackageTable.fromBytes(mapStorageFile(MAP_PATH + file));
+                        for (String packageName : pTable.getPackageList()) {
+                            sPackageTableCache.put(packageName, pTable);
+                        }
+                    } catch (Exception e) {
+                        // pass
+                        Log.w(TAG, e.toString());
+                    }
+                }
+            }
+        }
+    }
 
     /**
      * Loads an Aconfig Package from Aconfig Storage.
@@ -76,43 +128,21 @@ public class AconfigPackage {
         StrictMode.ThreadPolicy oldPolicy = StrictMode.allowThreadDiskReads();
         try {
             AconfigPackage aconfigPackage = new AconfigPackage();
-            PackageTable pTable = null;
-            PackageTable.Node pNode = null;
 
-            try {
-                pTable = PackageTable.fromBytes(mapStorageFile(SYSTEM_MAP));
-                pNode = pTable.get(packageName);
-            } catch (Exception e) {
-                // Ignore exceptions when loading the system map file.
-            }
-
-            if (pNode == null) {
-                File mapDir = new File(MAP_PATH);
-                String[] mapFiles = mapDir.list();
-                if (mapFiles == null) {
-                    throw new AconfigStorageReadException(
-                            AconfigStorageReadException.ERROR_PACKAGE_NOT_FOUND,
-                            "package " + packageName + " cannot be found on the device");
-                }
-
-                for (String file : mapFiles) {
-                    if (!file.endsWith(PMAP_FILE_EXT)) {
-                        continue;
-                    }
-                    pTable = PackageTable.fromBytes(mapStorageFile(MAP_PATH + file));
-                    pNode = pTable.get(packageName);
-                    if (pNode != null) {
-                        break;
-                    }
+            if (READ_PLATFORM_FROM_PLATFORM_API) {
+                aconfigPackage.mPlatformAconfigPackage = PlatformAconfigPackage.load(packageName);
+                if (aconfigPackage.mPlatformAconfigPackage != null) {
+                    return aconfigPackage;
                 }
             }
 
-            if (pNode == null) {
+            PackageTable pTable = sPackageTableCache.get(packageName);
+            if (pTable == null) {
                 throw new AconfigStorageReadException(
                         AconfigStorageReadException.ERROR_PACKAGE_NOT_FOUND,
                         "package " + packageName + " cannot be found on the device");
             }
-
+            PackageTable.Node pNode = pTable.get(packageName);
             String container = pTable.getHeader().getContainer();
             aconfigPackage.mFlagTable =
                     FlagTable.fromBytes(mapStorageFile(MAP_PATH + container + ".flag.map"));
@@ -123,6 +153,9 @@ public class AconfigPackage {
             return aconfigPackage;
         } catch (AconfigStorageReadException e) {
             throw e;
+        } catch (AconfigStorageException e) {
+            throw new AconfigStorageReadException(
+                    e.getErrorCode(), "Fail to create AconfigPackage", e);
         } catch (Exception e) {
             throw new AconfigStorageReadException(
                     AconfigStorageReadException.ERROR_GENERIC, "Fail to create AconfigPackage", e);
@@ -144,6 +177,10 @@ public class AconfigPackage {
      */
     @FlaggedApi(FLAG_NEW_STORAGE_PUBLIC_API)
     public boolean getBooleanFlagValue(@NonNull String flagName, boolean defaultValue) {
+        if (READ_PLATFORM_FROM_PLATFORM_API && mPlatformAconfigPackage != null) {
+            return mPlatformAconfigPackage.getBooleanFlagValue(flagName, defaultValue);
+        }
+
         FlagTable.Node fNode = mFlagTable.get(mPackageId, flagName);
         if (fNode == null) {
             return defaultValue;
