@@ -74,10 +74,29 @@ aconfig_declarations {
     srcs: [
         "flags.aconfig",
     ],
+    exportable: true,
 }
 
 java_aconfig_library {
     name: "configinfra_framework_flags_java_lib",
+    min_sdk_version: "34",
+    apex_available: [
+        "com.android.configinfrastructure",
+        "//apex_available:platform", // Used by DeviceConfigService
+    ],
+    visibility: [
+        "//visibility:public",
+    ],
+    aconfig_declarations: "configinfra_framework_flags",
+    sdk_version: "core_platform",
+    libs: [
+        "fake_device_config",
+    ],
+}
+
+java_aconfig_library {
+    name: "configinfra_framework_flags_java_exported_lib",
+    mode: "exported",
     min_sdk_version: "34",
     apex_available: [
         "com.android.configinfrastructure",
