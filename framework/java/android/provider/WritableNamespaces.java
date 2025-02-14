@@ -38,6 +38,7 @@ final class WritableNamespaces {
             new ArraySet<String>(Arrays.asList(
                     "adservices",
                     "autofill",
+                    "app_compat_overrides",
                     "captive_portal_login",
                     "connectivity",
                     "exo",
@@ -45,6 +46,7 @@ final class WritableNamespaces {
                     "netd_native",
                     "network_security",
                     "on_device_personalization",
+                    "testing",
                     "tethering",
                     "tethering_u_or_later_native",
                     "thread_network"
